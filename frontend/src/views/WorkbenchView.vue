@@ -6,6 +6,9 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <RouterLink v-if="meta.key === 'harvest'" class="btn" to="/underyield" data-testid="harvest-goto-route">
+          欠产核查路线
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -27,6 +30,8 @@
         {{ item.status }}：{{ item.count }}
       </span>
     </p>
+
+    <InspectionRoutePanel v-if="meta.key === 'inspection'" data-testid="inspection-route-panel-host" />
 
     <form class="filter-bar" @submit.prevent="reload">
       <label v-for="field in filterFields" :key="field" class="filter-item">
@@ -60,6 +65,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'harvest'"
+              class="link uy-supplement-link"
+              type="button"
+              :data-testid="`supplement-${row.id}`"
+              @click="openSupplement(row)"
+            >
+              校秤补记{{ row.weighingRevisions?.length ? `（${row.weighingRevisions.length}）` : '' }}
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -86,6 +100,13 @@
       </form>
     </div>
 
+    <HarvestSupplementModal
+      v-if="supplementRow"
+      :row="supplementRow"
+      @close="supplementRow = null"
+      @saved="handleSupplementSaved"
+    />
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -104,6 +125,8 @@ import {
   runAction as applyAction,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
+import HarvestSupplementModal from '@/components/HarvestSupplementModal.vue'
+import InspectionRoutePanel from '@/components/InspectionRoutePanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -115,6 +138,7 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const supplementRow = ref<EntryRow | null>(null)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -174,6 +198,16 @@ async function runAction(action: string, row: EntryRow) {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+function openSupplement(row: EntryRow) {
+  errorMessage.value = ''
+  supplementRow.value = row
+}
+
+async function handleSupplementSaved(updated: EntryRow) {
+  supplementRow.value = updated
+  await reload()
 }
 
 let requestNumber = 0
